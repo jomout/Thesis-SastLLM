@@ -115,12 +115,12 @@ def verify_classifier_bundle(
     expected_k: int,
     expected_labels: dict[int, str],
     expected_encoder_config: dict[str, Any],
-) -> None:
-    """Check the manifest and file digests before checkpoint loading."""
+) -> float | None:
+    """Verify the classifier bundle and return its fitted feature scale, if recorded."""
     manifest_path = model_dir / _MANIFEST_FILENAME
     if not manifest_path.exists():
         logger.warning("Classifier manifest not found; loading legacy checkpoint without integrity verification", model_dir=str(model_dir))
-        return
+        return None
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(manifest, dict) or manifest.get("schema_version") != ARTIFACT_SCHEMA_VERSION:
@@ -143,8 +143,19 @@ def verify_classifier_bundle(
     expected_label_payload = {str(index): label for index, label in expected_labels.items()}
     if manifest.get("labels") != expected_label_payload:
         raise ValueError("Configured classifier labels do not match the saved artifact manifest.")
-    if manifest.get("encoder") != expected_encoder_config:
+    saved_encoder = manifest.get("encoder")
+    if not isinstance(saved_encoder, dict):
+        raise TypeError("Classifier manifest must contain an encoder configuration.")
+    saved_encoder = saved_encoder.copy()
+    if "feature_scale" not in saved_encoder:
+        feature_scale = None
+    else:
+        feature_scale = saved_encoder.pop("feature_scale")
+        if saved_encoder.get("matrix_normalization") is not True or type(feature_scale) not in (int, float) or not 0 < feature_scale <= sys.float_info.max:
+            raise ValueError("Classifier manifest encoder feature_scale must be a finite positive number for matrix normalization.")
+    if saved_encoder != expected_encoder_config:
         raise ValueError("Configured classifier encoder does not match the saved artifact manifest.")
+    return None if feature_scale is None else float(feature_scale)
 
 
 def _validate_onnx_parity(model: RepositoryClassifierModule, onnx_path: Path, features: torch.Tensor) -> dict[str, Any]:

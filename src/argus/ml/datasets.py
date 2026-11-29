@@ -16,7 +16,7 @@ logger = get_logger(__name__)
 class RepositoryTensorDataset(Dataset):
     """Tensor dataset for repository-level classification."""
 
-    def __init__(self, *, ids: torch.Tensor, X: torch.Tensor, y: torch.Tensor) -> None:
+    def __init__(self, *, ids: torch.Tensor, X: torch.Tensor, y: torch.Tensor, feature_scale: float = 1.0) -> None:
         if X.ndim not in (2, 3):
             raise ValueError("X must have shape (N, D) or (N, T, D).")
         if y.ndim != 1:
@@ -28,12 +28,16 @@ class RepositoryTensorDataset(Dataset):
         self.ids = ids
         self.X = X
         self.y = y
+        self.feature_scale = feature_scale
 
     def __len__(self) -> int:
         return int(self.X.size(0))
 
     def __getitem__(self, index: int):
-        return self.ids[index], self.X[index], self.y[index]
+        features = self.X[index]
+        if self.feature_scale != 1.0:
+            features = features / self.feature_scale
+        return self.ids[index], features, self.y[index]
 
 
 class RepositoryDataModule(LightningDataModule):
