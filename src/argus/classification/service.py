@@ -13,7 +13,7 @@ from lightning import seed_everything
 
 from argus.configs import get_logger
 from argus.db import RepositoryManager
-from argus.ml import RepositoryDataModule
+from argus.ml import RepositoryDataModule, RepositoryTensorDataset
 from argus.ml.models import LSTMModelConfig, RepositoryClassifierModule, TransformerModelConfig, build_model, model_class_for
 from argus.ml.training import AccuracyHistoryCallback, AccuracyHistoryRecord, best_checkpoint_path, build_trainer
 from argus.utils.observability import count_parameters, log_duration
@@ -120,7 +120,8 @@ class RepositoryClassificationService:
         if self.config.save_model_dir is None:
             raise ValueError("save_model_dir is required for training.")
 
-        datamodule = self._datamodule()
+        feature_scale = self._training_feature_scale()
+        datamodule = self._datamodule(feature_scale)
         model = self._build_model()
         extra_callbacks = [history_callback] if history_callback is not None else None
         trainer = build_trainer(max_epochs=self.config.training.epochs, extra_callbacks=extra_callbacks)
@@ -130,15 +131,16 @@ class RepositoryClassificationService:
 
         model_dir = self.config.save_model_dir / (run_name or f"model_{_timestamp()}")
         model_dir.mkdir(parents=True, exist_ok=True)
-        self._persist_checkpoint(trainer, model_dir)
+        self._persist_checkpoint(trainer, model_dir, feature_scale=feature_scale)
         logger.info("Training complete. Model saved to %s.", model_dir)
         return model_dir
 
     def test(self, model_dir: str | Path | None = None) -> None:
         resolved_model_dir = Path(model_dir) if model_dir is not None else self._load_model_dir()
-        model = self._load_checkpoint(resolved_model_dir)
+        datamodule = self.datamodule(resolved_model_dir)
+        model = self._load_checkpoint(resolved_model_dir, verify_bundle=False)
         with log_duration(logger, "lightning_test", model_dir=str(resolved_model_dir)):
-            self._trainer().test(model, datamodule=self._datamodule())
+            self._trainer().test(model, datamodule=datamodule)
 
     def predict(
         self,
@@ -148,8 +150,8 @@ class RepositoryClassificationService:
         persist: bool = False,
     ) -> tuple[dict[int, dict], np.ndarray]:
         resolved_model_dir = Path(model_dir) if model_dir is not None else self._load_model_dir()
-        model = self._load_checkpoint(resolved_model_dir)
-        dataloader = self._datamodule().dataloader_for_split(split)
+        dataloader = self.datamodule(resolved_model_dir).dataloader_for_split(split)
+        model = self._load_checkpoint(resolved_model_dir, verify_bundle=False)
         with log_duration(logger, "lightning_predict", split=split, model_dir=str(resolved_model_dir)):
             predictions = self._trainer().predict(model, dataloaders=dataloader)
 
@@ -213,11 +215,12 @@ class RepositoryClassificationService:
 
         return metrics
 
-    def _datamodule(self) -> RepositoryDataModule:
+    def _datamodule(self, feature_scale: float = 1.0) -> RepositoryDataModule:
         if self.bundle is None:
             raise RuntimeError("Classification dataset bundle has not been built.")
+        dataset = self.bundle.dataset
         return RepositoryDataModule(
-            dataset=self.bundle.dataset,
+            dataset=RepositoryTensorDataset(ids=dataset.ids, X=dataset.X, y=dataset.y, feature_scale=feature_scale),
             train_indices=self.bundle.train_indices,
             val_indices=self.bundle.val_indices,
             test_indices=self.bundle.test_indices,
@@ -226,9 +229,38 @@ class RepositoryClassificationService:
             use_weighted_sampler=self.config.training.use_weighted_sampler,
         )
 
-    def datamodule(self) -> RepositoryDataModule:
-        """Return a data module backed by the service's encoded repository bundle."""
-        return self._datamodule()
+    def datamodule(self, model_dir: str | Path | None = None) -> RepositoryDataModule:
+        """Return a data module using the selected artifact's input scaling."""
+        artifact_dir = Path(model_dir) if model_dir is not None else self.config.load_model_dir
+        if artifact_dir is None:
+            return self._datamodule(self._training_feature_scale())
+        feature_scale = self._verify_artifact(artifact_dir)
+        if feature_scale is None and self._uses_matrix_normalization():
+            if self.bundle is None:
+                raise RuntimeError("Classification dataset bundle has not been built.")
+            logger.warning("Using legacy whole-dataset classifier scaling", model_dir=str(artifact_dir))
+            feature_scale = float(np.linalg.norm(self.bundle.dataset.X.numpy())) or 1.0
+        return self._datamodule(feature_scale or 1.0)
+
+    def _uses_matrix_normalization(self) -> bool:
+        return isinstance(self.encoder, ClusterDistributionEncoder) and self.encoder.matrix_normalization
+
+    def _training_feature_scale(self) -> float:
+        if not self._uses_matrix_normalization():
+            return 1.0
+        if self.bundle is None or not self.bundle.train_indices:
+            raise RuntimeError("Classifier matrix normalization requires repository fitting rows.")
+        fitting_features = self.bundle.dataset.X[self.bundle.train_indices]
+        return float(torch.linalg.vector_norm(fitting_features)) or 1.0
+
+    def _verify_artifact(self, model_dir: Path) -> float | None:
+        return verify_classifier_bundle(
+            model_dir=model_dir,
+            expected_model_config=self.config.model.model_dump(mode="json"),
+            expected_k=self.config.training.k,
+            expected_labels=self.labels.index_to_label,
+            expected_encoder_config=self._encoder_artifact_config(),
+        )
 
     def load_model(
         self,
@@ -243,7 +275,7 @@ class RepositoryClassificationService:
     def _build_model(self) -> RepositoryClassifierModule:
         if self.bundle is None:
             raise RuntimeError("Classification dataset bundle has not been built.")
-        labels = self.bundle.dataset.y.numpy(force=True)
+        labels = self.bundle.dataset.y[self.bundle.train_indices].numpy(force=True)
         labels = labels[labels >= 0]
         class_counts = _class_counts(labels)
         model = build_model(
@@ -279,18 +311,10 @@ class RepositoryClassificationService:
         if not checkpoint.exists():
             raise FileNotFoundError(f"Checkpoint not found: {checkpoint}")
         if verify_bundle:
-            verify_classifier_bundle(
-                model_dir=model_dir,
-                expected_model_config=self.config.model.model_dump(mode="json"),
-                expected_k=self.config.training.k,
-                expected_labels=self.labels.index_to_label,
-                expected_encoder_config=self._encoder_artifact_config(),
-            )
-        labels = self.bundle.dataset.y.numpy(force=True)
-        labels = labels[labels >= 0]
-        class_counts = _class_counts(labels)
+            self._verify_artifact(model_dir)
         model_class = model_class_for(self.config.model)
-        model = model_class.load_from_checkpoint(str(checkpoint), class_counts=class_counts)
+        # An empty mapping creates the weighted loss buffers for checkpoint restoration.
+        model = model_class.load_from_checkpoint(str(checkpoint), class_counts={})
         model.eval()
         total_parameters, trainable_parameters = count_parameters(model)
         logger.info(
@@ -323,7 +347,7 @@ class RepositoryClassificationService:
             raise RuntimeError("Classification dataset bundle has not been built.")
         return int(self.encoder.feature_dim)
 
-    def _persist_checkpoint(self, trainer, model_dir: Path) -> None:
+    def _persist_checkpoint(self, trainer, model_dir: Path, *, feature_scale: float) -> None:
         best_src = best_checkpoint_path(trainer)
         checkpoint_destination = model_dir / CLASSIFIER_CHECKPOINT_FILENAME
         if best_src and Path(best_src).is_file():
@@ -366,24 +390,29 @@ class RepositoryClassificationService:
             encoding="utf-8",
         )
         saved_model = self._load_checkpoint(model_dir, verify_bundle=False)
+        encoder_config = self._encoder_artifact_config()
+        if self._uses_matrix_normalization():
+            encoder_config["feature_scale"] = feature_scale
         export_classifier_bundle(
             model=saved_model,
             model_dir=model_dir,
-            validation_features=self._export_validation_features(),
+            validation_features=self._export_validation_features(feature_scale=feature_scale),
             model_config=self.config.model.model_dump(mode="json"),
             training_config=self.config.training.model_dump(mode="json", by_alias=False),
             labels=self.labels.index_to_label,
-            encoder_config=self._encoder_artifact_config(),
+            encoder_config=encoder_config,
             source=best_src,
             source_type=source_type,
         )
 
-    def _export_validation_features(self, *, maximum_real_samples: int = 15) -> torch.Tensor:
+    def _export_validation_features(self, *, feature_scale: float, maximum_real_samples: int = 15) -> torch.Tensor:
         if self.bundle is None or len(self.bundle.dataset) == 0:
             raise RuntimeError("Classification dataset bundle has no samples for ONNX validation.")
         indices = self.bundle.val_indices or self.bundle.test_indices or self.bundle.train_indices or list(range(len(self.bundle.dataset)))
         selected = indices[:maximum_real_samples]
         real_features = self.bundle.dataset.X[selected].detach().cpu()
+        if feature_scale != 1.0:
+            real_features = real_features / feature_scale
         empty_features = torch.zeros_like(self.bundle.dataset.X[:1]).cpu()
         return torch.cat((real_features, empty_features), dim=0).contiguous()
 

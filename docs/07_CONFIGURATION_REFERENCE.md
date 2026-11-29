@@ -128,6 +128,8 @@ The `evaluation` section controls the fixed candidate-comparison reservoir, clus
 
 `argus classify` requires `--config-path` for every mode. The supplied profiles are `configs/classification.mlp.yaml` and `configs/classification.transformer.yaml`. The high-level wrappers require `--config-path` for classification and `--clustering-config-path` for clustering.
 
+Both profiles provide the thesis search grid of 252 configurations, with a maximum of 50 epochs per configuration. The test section of each profile points to its selected classifier checkpoint.
+
 Current content:
 
 ```yaml

@@ -1,6 +1,6 @@
 {
-  "saved_at": "2026-11-21T19:41:35.761457+00:00",
-  "source": "./tb_logs/repo_classifier/version_257/checkpoints/epoch05-val_acc0.9773.ckpt",
+  "saved_at": "2026-11-29T17:09:07.391711+00:00",
+  "source": "./tb_logs/repo_classifier/version_280/checkpoints/epoch06-val_acc0.9819.ckpt",
   "source_type": "best",
   "monitor": "val_acc",
   "monitor_mode": "max",

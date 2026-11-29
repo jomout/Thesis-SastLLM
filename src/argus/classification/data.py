@@ -11,7 +11,7 @@ from argus.db import RepositoryManager
 from argus.entities import RepositoryWithClusterDistribution
 from argus.ml import RepositoryTensorDataset
 
-from .encoders import RepositoryEncoderProtocol
+from .encoders import ClusterDistributionEncoder, RepositoryEncoderProtocol
 
 logger = get_logger(__name__)
 
@@ -57,7 +57,11 @@ class RepositoryDatasetBuilder:
             label_counts=label_counts,
         )
 
-        encoding = self.encoder.encode(self._normalize_labels(repositories))
+        repositories = self._normalize_labels(repositories)
+        if isinstance(self.encoder, ClusterDistributionEncoder):
+            encoding = self.encoder.encode(repositories, normalize_matrix=False)
+        else:
+            encoding = self.encoder.encode(repositories)
         feature_dtype = torch.long if encoding.features.dtype.kind in {"i", "u"} else torch.float32
         dataset = RepositoryTensorDataset(
             ids=torch.tensor(encoding.repository_ids, dtype=torch.long),

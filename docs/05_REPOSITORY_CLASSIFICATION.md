@@ -137,7 +137,9 @@ x[7] = 0.75
 x[19] = 0.25
 ```
 
-`encode_repos()` then normalizes the entire feature matrix by its global L2 norm.
+For new MLP fits, the classifier computes the Frobenius norm of the repository-by-cluster matrix over the fitting rows after the validation split. It divides fitting, validation, and test features by the same value. An all-zero fitting matrix uses a scale of 1. Class weights are also derived only from the fitting labels for all classifier architectures.
+
+MLP manifests record the fitted divisor in `encoder.feature_scale`. Classification, prediction, and SHAP reuse this value. External ONNX callers apply it to the per-repository cluster frequencies before passing features to the model. Legacy MLP checkpoints without a saved scale reproduce the historical whole-matrix normalization and log a warning. Refit the model to obtain results using fitting-only preprocessing.
 
 Cluster ids are zero-based. A database `cluster_id` of `0` maps directly to feature column `0`.
 

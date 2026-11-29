@@ -1,31 +1,32 @@
 {
   "artifact_type": "repository_classifier",
-  "created_at": "2026-11-19T18:06:51.734942+00:00",
+  "created_at": "2026-11-29T17:09:07.573172+00:00",
   "encoder": {
-    "matrix_normalization": false,
+    "feature_scale": 38.473106384277344,
+    "matrix_normalization": true,
     "name": "ClusterDistributionEncoder",
     "num_clusters": 4093
   },
   "files": {
     "config.json": {
-      "bytes": 237,
-      "sha256": "8611a04b89e69ec148e792bd3d2a48d32f2ad4f7e14184aa7e0bee4686b4fcbe"
+      "bytes": 238,
+      "sha256": "1e88ff77d4dd786527c9350bbf086fe0d18b1d1d2b972d74ada986de86092b87"
     },
     "meta.json": {
-      "bytes": 548,
-      "sha256": "c89ac16c53b769fcf1eb42309857a5b403d2cb0edef4ab4b855b25f5a9f267a5"
+      "bytes": 367,
+      "sha256": "49874094fd8373050cb74605d5f07de2cd8387627e43c36df6da92e757ef1bed"
     },
     "model.ckpt": {
-      "bytes": 9515457,
-      "sha256": "917c51e424f48faf89443e0a330b74435c8b7ae6002e848bfef2cc6766faa086"
+      "bytes": 56683152,
+      "sha256": "6b69339acd3c10c057a78f5ffcf51e95a27f76d5f06d7ac8621db2a68fb1e507"
     },
     "model.onnx": {
-      "bytes": 3426648,
-      "sha256": "f0a8a6faf40b67eb8a2c36b3a754dc309d2d70985447f6e33c22a25ff6dab7b0"
+      "bytes": 18911227,
+      "sha256": "ae522f847f9db1591d6f878534cf76bb2337cda9fd846ffa0e18fb340309c2f0"
     },
     "model.pt": {
-      "bytes": 3170255,
-      "sha256": "7cac86fc208889c26b5718a7951595df09d0a671325b17c905c2934fe0347188"
+      "bytes": 18903198,
+      "sha256": "7a6c9c7b039ebefeb498d1fc2eae7eb767100179afcc7fd6406c52469a9ac102"
     }
   },
   "input": {
@@ -44,15 +45,11 @@
   },
   "model": {
     "dropout": 0.2,
-    "embedding_dim": 128,
-    "feedforward_dim": 256,
-    "input_encoding": "cluster_distribution",
-    "max_sequence_length": 256,
-    "name": "transformer",
-    "num_heads": 4,
-    "num_layers": 2,
-    "pooling": "mean",
-    "truncation": "first"
+    "hidden_dims": [
+      1024,
+      512
+    ],
+    "name": "mlp"
   },
   "output": {
     "dtype": "float32",
@@ -63,13 +60,13 @@
     ]
   },
   "schema_version": 1,
-  "source": "./tb_logs/repo_classifier/version_200/checkpoints/epoch10-val_acc0.9887.ckpt",
+  "source": "./tb_logs/repo_classifier/version_280/checkpoints/epoch06-val_acc0.9819.ckpt",
   "source_type": "best",
   "training": {
     "batch_size": 16,
     "epochs": 50,
     "k": 4093,
-    "l1_lambda": 0.001,
+    "l1_lambda": 0.0001,
     "lr": 0.0001,
     "num_workers": 4,
     "seed": 42,
@@ -80,8 +77,8 @@
   },
   "validation": {
     "absolute_tolerance": 1e-05,
-    "maximum_absolute_error": 1.430511474609375e-06,
-    "maximum_relative_error": 3.175143490352639e-07,
+    "maximum_absolute_error": 9.5367431640625e-06,
+    "maximum_relative_error": 4.343299224274233e-06,
     "onnx_pytorch_logits_close": true,
     "onnx_pytorch_predictions_equal": true,
     "relative_tolerance": 0.0001,
@@ -93,7 +90,7 @@
     "onnx": "1.22.0",
     "onnxruntime": "1.29.0",
     "onnxscript": "0.7.1",
-    "python": "3.14.7",
+    "python": "3.14.10",
     "torch": "2.14.0+cpu"
   }
 }

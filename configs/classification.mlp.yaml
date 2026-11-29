@@ -15,8 +15,8 @@ classification:
       use_class_weights: true
     grid_search:
       lr: [0.0001, 0.0005, 0.001]
-      weight_decay: [0.0001, 0.0005, 0.001]
-      l1_param: [0.0001, 0.0005, 0.001]
+      weight_decay: [0.0001, 0.0003, 0.0005, 0.001]
+      l1_param: [0.0001, 0.0003, 0.0005, 0.001, 0.003, 0.005, 0.01]
       batch_size: [16, 32, 64]
       epochs: [50]
 
@@ -26,23 +26,23 @@ classification:
     params:
       k: 4093
       lr: 0.0001
-      weight_decay: 0.0005
-      l1_param: 0.003
+      weight_decay: 0.0001
+      l1_param: 0.0001
       epochs: 50
-      batch_size: 32
+      batch_size: 16
       use_weighted_sampler: false
       use_class_weights: true
       seed: 42
 
   test:
     model: mlp
-    load_model_dir: "models/classification/selected_models/model_20261121_194135_mlp"
+    load_model_dir: "models/classification/selected_models/model_20261129_170907_mlp"
     params:
       k: 4093
       lr: 0.0001
-      weight_decay: 0.0005
-      l1_param: 0.003
-      batch_size: 32
+      weight_decay: 0.0001
+      l1_param: 0.0001
+      batch_size: 16
       use_weighted_sampler: false
       use_class_weights: true
       seed: 42
