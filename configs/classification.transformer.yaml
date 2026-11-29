@@ -22,8 +22,8 @@ classification:
       use_class_weights: true
     grid_search:
       lr: [0.0001, 0.0005, 0.001]
-      weight_decay: [0.0001, 0.0005, 0.001]
-      l1_param: [0.0001, 0.0005, 0.001]
+      weight_decay: [0.0001, 0.0003, 0.0005, 0.001]
+      l1_param: [0.0001, 0.0003, 0.0005, 0.001, 0.003, 0.005, 0.01]
       batch_size: [16, 32, 64]
       epochs: [50]
 
@@ -43,7 +43,7 @@ classification:
 
   test:
     model: transformer
-    load_model_dir: "models/classification/selected_models/model_20261119_180651_transformer"
+    load_model_dir: "models/classification/selected_models/model_20261129_164718_transformer"
     params:
       k: 4093
       lr: 0.0001

@@ -79,7 +79,7 @@ class ClusterDistributionEncoder:
     def feature_dim(self) -> int:
         return self.num_clusters
 
-    def encode(self, repositories: Iterable[RepositoryWithClusterDistribution]) -> RepositoryEncoding:
+    def encode(self, repositories: Iterable[RepositoryWithClusterDistribution], *, normalize_matrix: bool = True) -> RepositoryEncoding:
         repos = list(repositories)
         logger.debug("Encoding repository cluster distributions", repositories=len(repos), num_clusters=self.num_clusters)
         features = np.zeros((len(repos), self.num_clusters), dtype=np.float32)
@@ -96,7 +96,7 @@ class ClusterDistributionEncoder:
                 for cluster_id, count in counts.items():
                     features[row, cluster_id] = count / total
 
-        if self.matrix_normalization:
+        if self.matrix_normalization and normalize_matrix:
             norm = np.linalg.norm(features)
             if norm > 0:
                 features /= norm
