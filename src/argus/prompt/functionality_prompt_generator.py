@@ -157,7 +157,7 @@ class FunctionalityPromptGenerator:
             code = c.code
             language = c.language
             file_name = c.filename
-            file_path = c.filepath
+            file_path = c.filename  # base name only: filepath contains the category and repository folders
 
             if not language:
                 print(f"Skipping unsupported language: {language} (file: {file_name})")

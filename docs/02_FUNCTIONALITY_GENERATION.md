@@ -59,7 +59,7 @@ The flow is:
 Before a snippet is sent to the LLM, `FunctionalityPromptGenerator` enriches it with:
 
 - snippet id
-- file path
+- source file name (base name only; the stored `filepath` contains the category and repository folders and is not sent)
 - detected function name, when available
 - language
 - AST-derived function calls
